@@ -4,7 +4,7 @@
 
 1. 加载 `kancolle-main` Skill。
 2. **只使用二期（2023 服务器迁移后）数据与攻略**，禁止采用一期旧机制/旧数值。
-3. 玩家状态使用 Poi MCP。
+3. 玩家状态在已连接时使用 Poi MCP，否则使用 `kc3kai` Skill（Damecon 中的 KC3Kai 数据）。历史游玩记录（出击、掉落、远征、资源变动）仅通过 `kc3kai` 查询。
 4. 静态游戏数据使用 KanColle Data MCP。
 5. 在线 Wiki 查询交给 `kcwiki-researcher` 子 Agent。
 6. 不根据模型记忆猜测精确游戏数据（改造等级、任务奖励/前置、装备数值、活动信息等）。
@@ -13,6 +13,7 @@
 职责边界：
 
 - Poi MCP：玩家现在有什么
+- kc3kai Skill：玩家现在有什么、过去做过什么（Damecon 中的 KC3Kai）
 - Data MCP：游戏数据库是什么（二期）
 - kcwiki-researcher：游戏应该怎么玩（二期）
 - Main Agent：结合上述信息给出针对当前账号的建议
