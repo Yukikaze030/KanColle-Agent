@@ -17,6 +17,7 @@ const skills = [
   "progression-planner",
   "event-guide",
   "combat-knowledge",
+  "kc3kai",
 ];
 
 let ok = true;
