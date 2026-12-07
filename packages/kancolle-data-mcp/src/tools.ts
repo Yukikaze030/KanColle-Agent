@@ -66,7 +66,8 @@ function resolveQuest(index: MemoryIndex, input: string): MasterQuest | null {
   if (/^\d+$/.test(input)) {
     return index.questsByGameId.get(Number(input)) ?? null;
   }
-  const byWiki = index.questsByWikiId.get(input.toLowerCase());
+  // the old data's zero-padded numbers (A01, Bd01) are A1, Bd1 now
+  const byWiki = index.questsByWikiId.get(input.toLowerCase()) ?? index.questsByWikiId.get(input.toLowerCase().replace(/(?<=[a-z])0+(?=\d)/g, ""));
   if (byWiki) return byWiki;
   const byName = index.questsByName.get(input.toLowerCase());
   if (byName && byName.length === 1) return byName[0];
@@ -129,14 +130,12 @@ export function kcGet(
       case "quest": {
         const quest = ctx.index.questsByGameId.get(Number(parsed.id));
         if (!quest) return dataNotFound();
-        const include = args.include ?? [];
         const data: Record<string, unknown> = { ...quest };
-        if (include.includes("graph") || include.includes("all")) {
-          data.prerequisites = quest.prerequisites ?? [];
-          data.unlocks = quest.unlocks ?? [];
-        }
         const missing: string[] = [];
         if (!quest.requirements_summary) missing.push("requirements_summary");
+        if (!quest.rewards) missing.push("rewards");
+        // without prerequisites in the data they're unknown, not none
+        if (!ctx.ds.capabilities.includes("quest_prerequisites")) missing.push("quest_prerequisites");
         if (missing.length && quest.name) {
           return dataPartial(data, missing);
         }
@@ -235,10 +234,18 @@ export function kcQuery(
       ? Buffer.from(JSON.stringify({ offset: offset + page.length, limit: effectiveLimit })).toString("base64url")
       : null;
 
+    if (args.entity === "quest" && !ctx.ds.capabilities.includes("quest_prerequisites")) {
+      return { ...dataPartial(page, ["quest_prerequisites"]), cursor: next };
+    }
     return dataOk(page, { cursor: next });
   } catch (e) {
     return dataError("query_failed", String(e));
   }
+}
+
+/** Quest data without prerequisites gives an edgeless graph; say what's missing instead of claiming none. */
+function withPrerequisites<T>(ctx: ToolContext, data: T): DataResult<T> {
+  return ctx.ds.capabilities.includes("quest_prerequisites") ? dataOk(data) : dataPartial(data, ["quest_prerequisites"]);
 }
 
 export function kcQuestGraph(
@@ -301,7 +308,7 @@ export function kcQuestGraph(
     walkDown(quest.game_id, depth, new Set());
   }
 
-  return dataOk({ nodes: [...nodes.values()], edges });
+  return withPrerequisites(ctx, { nodes: [...nodes.values()], edges });
 }
 
 export interface QuestProgressResult {
@@ -401,7 +408,7 @@ export function kcQuestProgress(
       } as QuestProgressResult["nodes"][number];
     });
 
-  return dataOk({
+  return withPrerequisites(ctx, {
     target: {
       id: quest.game_id,
       name: quest.name,

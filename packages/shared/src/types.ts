@@ -296,7 +296,9 @@ export interface MasterEquipment {
 export interface MasterQuest {
   game_id: number;
   wiki_id?: string;
+  /** Japanese name, as in game */
   name: string;
+  name_zh?: string;
   type?: string;
   label?: string;
   rewards?: {
@@ -304,6 +306,12 @@ export interface MasterQuest {
     ammo?: number;
     steel?: number;
     bauxite?: number;
+    bucket?: number;
+    instant_construction?: number;
+    development_material?: number;
+    improvement_material?: number;
+    /** Every reward in words, choices included ("選択報酬：…") */
+    text?: string;
     item?: string;
     equipment?: MasterRef;
     other?: Array<{ name: string; category?: string; amount?: number }>;
@@ -311,6 +319,8 @@ export interface MasterQuest {
   prerequisites?: number[];
   unlocks?: number[];
   requirements_summary?: string | null;
+  /** Notes on how to clear it and what it gives, from the source */
+  notes?: string;
   requirements?: Record<string, unknown> | null;
   alias?: string[];
 }

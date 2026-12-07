@@ -46,7 +46,7 @@ function createServer(ctx: ToolContext): McpServer {
 
   server.tool(
     "kc_get",
-    "Fetch one master entity by canonical ref (ship:N, equipment:N, quest:N, expedition:N, map:A-M, item:N). Optional include: remodel|graph|all.",
+    "Fetch one master entity by canonical ref (ship:N, equipment:N, quest:N, expedition:N, map:A-M, item:N). Optional include: remodel|graph|all. For quests, returns partial with unknown fields in missing (e.g. quest_prerequisites, rewards).",
     {
       ref: z.string(),
       include: z.array(z.string()).optional(),
@@ -69,7 +69,7 @@ function createServer(ctx: ToolContext): McpServer {
 
   server.tool(
     "kc_quest_graph",
-    "Quest prerequisite/unlock graph. Returns only id/name/relations, not full quest bodies.",
+    "Quest prerequisite/unlock graph (id/name/relations only, not full quest bodies). Returns partial (missing: quest_prerequisites) when the dataset lacks prerequisites.",
     {
       quest: z.string().describe("quest ref, game id, wiki id (B128), or name"),
       direction: z.enum(["up", "down", "both"]).optional(),
@@ -80,7 +80,7 @@ function createServer(ctx: ToolContext): McpServer {
 
   server.tool(
     "kc_quest_progress",
-    "Annotate one target quest's full prerequisite chain with compact Poi quest states. Ancestors of currently visible quests are inferred completed; missing quests stay unknown.",
+    "Annotate a target quest's full prerequisite chain with compact Poi quest states. Ancestors of visible quests are inferred as completed; missing ones stay unknown. Returns partial (missing: quest_prerequisites) when the dataset lacks prerequisites.",
     {
       quest: z.string().describe("quest ref, game id, wiki id, or exact name"),
       player_states: z.object({

@@ -52,6 +52,8 @@ export interface RawDataset {
     generated_at?: string;
     sources?: Record<string, string>;
     quest_source?: string;
+    /** "none" when the quest data carries no prerequisites */
+    quest_prerequisites?: string;
     notes?: string[];
   };
 }
@@ -155,6 +157,8 @@ function fromRaw(
       "get",
       "query",
       "quest_graph",
+      // without prerequisites the quest graph is only nodes; the graph tools say so
+      ...(raw.meta?.quest_prerequisites === "none" ? [] : ["quest_prerequisites"]),
       "ship_remodel",
       "equipment_rules",
       "air_power",

@@ -1,6 +1,6 @@
 # MCP Tools 参考
 
-共 **18** tools：Poi 9 + Data 9。保留细粒度查询用于兼容与补查，常规配队优先使用组合查询和攻略切片工具。
+共 **20** tools：Poi 9 + Data 11。保留细粒度查询用于兼容与补查，常规配队优先使用组合查询和攻略切片工具。
 
 ## Poi MCP
 
@@ -52,6 +52,7 @@
 
 ### kc_get
 `ref` `include?`（`remodel`|`graph`|`all`）
+查询任务时若有未知项，返回 `partial` 并用 `missing` 标明：`quest_prerequisites`（任务数据不含前置关系）、`rewards`（该任务无奖励数据）、`requirements_summary`。
 
 ### kc_query
 `entity` `filters?` `fields?` `limit?` `cursor?`；支持 item。通用 filters.ids（实体 ID 数组）/name（精确名称）。
@@ -59,6 +60,7 @@
 ### kc_quest_graph
 `quest` `direction?` `depth?`
 返回 nodes + edges（仅 ID/名称/关系）。
+任务数据不含前置关系时返回 `partial`（`missing: ["quest_prerequisites"]`）；`kc_quest_progress` 同理。
 
 ### kc_ship_remodel
 `ship` `scope?`（默认 `next`，可选 `family`）
