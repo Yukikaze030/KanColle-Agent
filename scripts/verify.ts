@@ -33,6 +33,7 @@ const tools = [
   "kc_air_power",
   "kc_map_guide",
   "kc_data_status",
+  "kc_update_quests",
 ];
 
 console.log("== KanColle Agent verify ==");

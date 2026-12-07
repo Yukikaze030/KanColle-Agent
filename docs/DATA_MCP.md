@@ -24,7 +24,7 @@ Normalized Service
    Data Adapter → fixtures / kancolle-data
 ```
 
-## Tools（11）
+## Tools（12）
 
 | Tool | 说明 |
 |------|------|
@@ -38,6 +38,7 @@ Normalized Service
 | `kc_map_guide` | 按稳定模块键读取常规海域攻略；空选择只返回目录 |
 | `kc_air_power` | 按装备、搭载、改修与熟练度计算出击前舰队制空值；内部熟练度未知时返回范围 |
 | `kc_data_status` | 数据集版本与能力 |
+| `kc_update_quests` | 下载 kcwiki 任务列表并重载任务数据 |
 
 ## 数据源
 
@@ -56,13 +57,16 @@ packages/kancolle-data-mcp/data/official/dataset.json
 | 舰娘补充属性 / 装备 | kcwiki/kancolle-data `db/ship.json` `db/equipment.json` |
 | 任务编号、日/中文名、条件、备注 | 固定提交 KC3Kai/kc3-translations `data/jp/quests.json`、`data/scn/quests.json`（MIT） |
 | 任务资源奖励 | 固定提交 antest1/kcanotify-gamedata `files/quests-jp.json`（MIT） |
+| 任务前置、kcwiki 任务编号与中文名（可选） | 由 `kc_update_quests` 下载的 kcwikizh/kcQuests（本地保留，不提交） |
 | stype / 可装备规则 / 远征 / 海域 | 固定提交 `api/api_start2.json` |
 | 常规海域攻略切片 | `fleet-builder/refs/maps/*.md`，固定标题按需读取 |
 | 每日改修 | `http://fleet.diablohu.com/arsenal/`；精确装备/舰娘 master ID、东京星期与阶段成本 |
 
 本次固定快照：**舰船形态 862 · 改造转换 555 · 道具 105 · 装备 741 · 任务 785 · 远征 65 · 地图 42**。实际数量见 `kc_data_status`。
 
-两个任务来源均不含前置关系，因此 `kc_quest_graph` 与 `kc_quest_progress` 返回 `partial`（`missing` 含 `quest_prerequisites`）。
+两个任务来源均不含前置关系，因此在调用 `kc_update_quests` 将 kcwiki 任务列表下载到 `data/local/`（不提交）前，`kc_quest_graph` 与 `kc_quest_progress` 返回 `partial`（`missing` 含 `quest_prerequisites`）。下载后立即生效，无需重启 Data MCP。
+
+数据来自 kcwikizh/kcQuests，每日从 zh.kcwiki.cn 生成（poi 使用同一份数据）。它会为其中收录的任务补充前置关系，其任务编号和中文名优先生效；被替换的编号仍可搜索。匹配不到任务的前置编号（通常是往期季节任务）会列在该任务的 `unresolved_prerequisites` 中。kcwiki 任务列表未收录全部任务（多为季节与特殊系列任务），这些任务的前置关系未知，工具返回 `partial`（`missing` 含 `prerequisites_unlisted`）。`kc_data_status.quest_overlay` 显示下载时间及补充内容。有新任务时再次调用 `kc_update_quests` 即可。zh.kcwiki.cn 采用 CC BY-NC-SA 3.0 协议，本 MIT 仓库无法包含，因此文件仅保留在本地并由 Git 忽略。设置 `KANCOLLE_QUEST_OVERLAY_PATH` 可指定其他路径的文件。
 
 ```bash
 npm run fetch:data               # 用缓存和固定来源重建，已提交缓存支持离线
@@ -71,6 +75,8 @@ npm run fetch:improvements       # 拉取并重建改修工厂缓存
 # 网络受限时，可提供与来源哈希一致的已下载 api_start2.json：
 KANCOLLE_MASTER_FILE=/path/to/api_start2.json npm run fetch:data
 ```
+
+`.github/workflows/update-quest-data.yml` 每日将任务来源的固定提交更新至最新，测试通过后提交重建的数据。手动更新：`node scripts/update-quest-sources.mjs && npm run fetch:data`。
 
 `kc_improvement` 只使用 `data/official/improvements.json`，不会在查询时改查 Wiki。支援舰按 master ID 精确绑定具体形态；例如 `ship:78` 金剛与 `ship:149` 金剛改二独立匹配。默认按东京当天查询，也可传 `date`、`weekday` 或 `all_days`。玩家可执行性由 Agent 将 Poi 的装备/舰娘 master ID 分别传入 `equipment_ids`、`owned_ship_ids` 后过滤。
 

@@ -20,7 +20,10 @@ describe("official dataset", () => {
       return;
     }
     process.env.KANCOLLE_DATA_SOURCE = "official";
+    // without a kcwiki quest list kc_update_quests may have downloaded
+    process.env.KANCOLLE_QUEST_OVERLAY_PATH = join(process.cwd(), "no-such-kcwiki-quests.json");
     const ds = loadDataset();
+    delete process.env.KANCOLLE_QUEST_OVERLAY_PATH;
     expect(ds.name).toContain("official");
     expect(ds.era).toBe("2");
     expect(ds.counts.ships).toBeGreaterThan(500);
@@ -62,7 +65,7 @@ describe("official dataset", () => {
     });
     expect(duplicateEquipment.status).toBe("ambiguous");
 
-    // the data has no prerequisites: unknown rather than empty
+    // without kcwiki's list, prerequisites are unknown rather than empty
     const firstQuest = kcGet(ctx, { ref: "quest:101", include: ["graph"] });
     expect(firstQuest).toMatchObject({ status: "partial", missing: ["quest_prerequisites"] });
     expect(firstQuest.data).not.toHaveProperty("prerequisites");

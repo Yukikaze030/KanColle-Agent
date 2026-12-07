@@ -8,6 +8,7 @@ import { loadImprovementData } from "./improvement-data.js";
 import { buildIndex } from "./index-memory.js";
 import {
   kcDataStatus,
+  kcUpdateQuests,
   kcAirPower,
   kcMapGuide,
   kcEquipmentRules,
@@ -69,7 +70,7 @@ function createServer(ctx: ToolContext): McpServer {
 
   server.tool(
     "kc_quest_graph",
-    "Quest prerequisite/unlock graph (id/name/relations only, not full quest bodies). Returns partial (missing: quest_prerequisites) when the dataset lacks prerequisites.",
+    "Quest prerequisite/unlock graph (id/name/relations only, not full quest bodies). Returns partial with missing: quest_prerequisites until kcwiki's quest list is downloaded via kc_update_quests, prerequisites_unlisted if a quest on the chain isn't in kcwiki's list, or unresolved_prerequisites if a prerequisite number matches no quest.",
     {
       quest: z.string().describe("quest ref, game id, wiki id (B128), or name"),
       direction: z.enum(["up", "down", "both"]).optional(),
@@ -80,7 +81,7 @@ function createServer(ctx: ToolContext): McpServer {
 
   server.tool(
     "kc_quest_progress",
-    "Annotate a target quest's full prerequisite chain with compact Poi quest states. Ancestors of visible quests are inferred as completed; missing ones stay unknown. Returns partial (missing: quest_prerequisites) when the dataset lacks prerequisites.",
+    "Annotate a target quest's full prerequisite chain with compact Poi quest states. Ancestors of visible quests are inferred completed; missing ones remain unknown. Returns partial with missing: quest_prerequisites until kcwiki's quest list is downloaded via kc_update_quests, prerequisites_unlisted if a quest on the chain isn't in kcwiki's list, or unresolved_prerequisites if a prerequisite number matches no quest.",
     {
       quest: z.string().describe("quest ref, game id, wiki id, or exact name"),
       player_states: z.object({
@@ -164,9 +165,16 @@ function createServer(ctx: ToolContext): McpServer {
 
   server.tool(
     "kc_data_status",
-    "Dataset version, commit, load time, counts, and capabilities. Use to judge staleness before claiming 'new quest not found'.",
+    "Dataset version, commit, load time, counts, capabilities, and active kcwiki quest list (quest_overlay). Use to check staleness before claiming 'new quest not found'.",
     {},
     async () => toText(kcDataStatus(ctx)),
+  );
+
+  server.tool(
+    "kc_update_quests",
+    "Download kcwiki's quest list (prerequisites, current quest numbers, Chinese names) and reload quest data; takes effect immediately. Call when kc_quest_graph or kc_quest_progress returns partial (missing quest_prerequisites), or when a new quest isn't found and kc_data_status.quest_overlay is null or stale. Requires network access.",
+    {},
+    async () => toText(await kcUpdateQuests(ctx)),
   );
 
   return server;

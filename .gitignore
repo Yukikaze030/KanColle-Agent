@@ -15,3 +15,4 @@ packages/poi-plugin-mcp/data/
 .vscode/
 *.local.jsonc
 docs/guides/_incoming/*.html
+packages/kancolle-data-mcp/data/local/

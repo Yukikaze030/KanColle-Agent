@@ -43,7 +43,7 @@ export function buildQuests({ kc3_jp, kc3_scn, kcanotify }: QuestSources): Maste
       name: jp.name || ka?.name || "",
       ...(kc3_scn[id]?.name ? { name_zh: kc3_scn[id]!.name } : {}),
       ...(type ? { type } : {}),
-      // no prerequisites field: unknown, not "none"
+      // no prerequisites field: unknown, not "none" (kc_update_quests adds them for quests kcwiki lists)
       requirements_summary: oneLine(jp.desc || ka?.desc) || null,
       ...(notes ? { notes } : {}),
       ...(ka

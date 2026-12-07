@@ -181,7 +181,7 @@ async function main() {
     };
   });
 
-  // No prerequisites here, so no unlocks either.
+  // No prerequisites here, so no unlocks either: kc_update_quests's kcwiki list adds both at load time.
   const mappedQuests = questData.quests;
 
   const dataset = {

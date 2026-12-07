@@ -13,6 +13,7 @@ description: 任务卡关、前置链与奖励获取路径规划；简单任务�
 4. 状态语义：`available` 已开放未接取，`active` 已接取，`claimable` 已达成待领奖，`observed_completed` 本插件观察到曾领奖，`inferred_completed` 根据当前已开放任务的祖先关系推断，`unknown` 无证据。缺席绝不等于未完成或锁定。
 5. `progress_flag` 只表示无提示、50%+、80%+ 三档，不可当作精确完成比例。Poi 插件安装前的真实历史不可恢复；图谱推断也不得表述为游戏 API 明示记录。
 6. 对 `kc_quest_progress.unresolved_ids` 从最靠前的前置开始排查；`claimable` 优先提醒领奖，`available` 可建议接取。Data 缺条件/奖励时，先查本地 refs，再委派 researcher 只查目标任务。
+7. 若 `kc_quest_graph` 或 `kc_quest_progress` 返回 `partial` 且缺失 `quest_prerequisites`，调用 `kc_update_quests` 后重试；若失败，委派 researcher 只查目标任务的前置。若 `missing` 含 `prerequisites_unlisted`，不要调用 `kc_update_quests`（重新下载无效），直接委派 researcher 只查目标任务的前置。任务 `unresolved_prerequisites` 中的编号无法核对（通常是往期季节任务），不得视为已完成。
 
 ## 出击任务如何完成（硬流程）
 

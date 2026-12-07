@@ -1,6 +1,6 @@
 # MCP Tools 参考
 
-共 **20** tools：Poi 9 + Data 11。保留细粒度查询用于兼容与补查，常规配队优先使用组合查询和攻略切片工具。
+共 **21** tools：Poi 9 + Data 12。保留细粒度查询用于兼容与补查，常规配队优先使用组合查询和攻略切片工具。
 
 ## Poi MCP
 
@@ -52,7 +52,7 @@
 
 ### kc_get
 `ref` `include?`（`remodel`|`graph`|`all`）
-查询任务时若有未知项，返回 `partial` 并用 `missing` 标明：`quest_prerequisites`（任务数据不含前置关系）、`rewards`（该任务无奖励数据）、`requirements_summary`。
+查询任务时若有未知项，返回 `partial` 并用 `missing` 标明：`quest_prerequisites`（未下载 kcwiki 任务列表）、`prerequisites_unlisted`（kcwiki 任务列表未收录该任务）、`rewards`（该任务无奖励数据）、`requirements_summary`、`unresolved_prerequisites`。
 
 ### kc_query
 `entity` `filters?` `fields?` `limit?` `cursor?`；支持 item。通用 filters.ids（实体 ID 数组）/name（精确名称）。
@@ -60,7 +60,7 @@
 ### kc_quest_graph
 `quest` `direction?` `depth?`
 返回 nodes + edges（仅 ID/名称/关系）。
-任务数据不含前置关系时返回 `partial`（`missing: ["quest_prerequisites"]`）；`kc_quest_progress` 同理。
+调用 `kc_update_quests` 下载前置关系前返回 `partial`（`missing: ["quest_prerequisites"]`）；链上有任务未被 kcwiki 任务列表收录时，返回 `partial`（`missing: ["prerequisites_unlisted"]`），对应节点附带 `prerequisites_unknown: true`；前置编号匹配不到任何任务时，返回 `partial`（`missing: ["unresolved_prerequisites"]`），对应节点附带 `unresolved_prerequisites` 列出这些编号。以上 `kc_quest_progress` 同理。
 
 ### kc_ship_remodel
 `ship` `scope?`（默认 `next`，可选 `family`）
@@ -88,7 +88,10 @@
 输入具体装备（名称或 `equipment:N`）、搭载数、改修与显示熟练度，返回逐格及总制空值。未提供内部熟练度时返回该显示等级对应的范围；可传 `target_air_power` 得到三态 `meets_target`。当前只计算出击前本队制空，不包含航路损耗、基地航空队或防空。
 
 ### kc_data_status
-无参数。version / commit / era / counts / capabilities / provenance / warnings。provenance 将转换的来源键映射为固定提交 URL。
+无参数。version / commit / era / counts / capabilities / provenance / warnings / quest_overlay。provenance 将转换的来源键映射为固定提交 URL。未下载 kcwiki 任务列表时 quest_overlay 为 null；否则返回文件路径、下载时间、收录任务数、前置关系数与未解析前置编号数。
+
+### kc_update_quests
+无参数。下载 kcwiki 任务列表并重载任务数据，立即生效；返回字段同 `kc_data_status.quest_overlay`。下载失败时原有数据保持不变。需要联网。
 
 ## Token 预算
 

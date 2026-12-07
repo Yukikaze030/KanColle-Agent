@@ -317,6 +317,8 @@ export interface MasterQuest {
     other?: Array<{ name: string; category?: string; amount?: number }>;
   };
   prerequisites?: number[];
+  /** Prerequisite numbers that match no known quest (often a past season's quest) */
+  unresolved_prerequisites?: string[];
   unlocks?: number[];
   requirements_summary?: string | null;
   /** Notes on how to clear it and what it gives, from the source */
@@ -376,6 +378,8 @@ export interface DatasetStatus {
   capabilities: string[];
   provenance?: Record<string, string>;
   warnings?: string[];
+  /** kcwiki's quest list layered over the committed quest data, when downloaded (kc_update_quests) */
+  quest_overlay?: { source: string; downloaded_at?: string; quests: number; prerequisites: number; unresolved: number } | null;
 }
 
 export interface SearchHit {
