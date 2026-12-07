@@ -1,0 +1,19 @@
+{
+  "name": "@kancolle-agent/kc3kai-reader",
+  "version": "1.0.0",
+  "description": "Read-only SQLite access to KC3Kai data in Damecon for analysis",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "kc3": "./dist/cli.js"
+  },
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  }
+}

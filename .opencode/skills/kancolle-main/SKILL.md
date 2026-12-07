@@ -8,12 +8,12 @@ description: KanColle 玩家状态、静态事实与攻略路由；游戏请求�
 ## 公共约束（适用于所有专项 Skill）
 
 - 只服务二期（本项目限定 2023-05 服务器迁移后）；一期旧数据与机制不作决策依据。
-- 玩家事实用 Poi；静态事实用 Data MCP；攻略、价值判断与 Data 缺项交给 kcwiki-researcher。各来源不互相替代。
+- 玩家事实用 Poi，未连接 Poi 时用 `kc3kai` Skill（历史记录仅来自 `kc3kai`）；静态事实用 Data MCP；攻略、价值判断与 Data 缺项交给 kcwiki-researcher。各来源不互相替代。
 - 改造等级/消耗、任务奖励/前置/条件、装备数值/限制、活动及最新内容必须查询，不凭记忆补全。
-- 相似名称不代表同一实体或可互换。保留来源全名，用返回的类型与 ID/ref 对齐；不得把「新型兵装资材」自行扩写为航空/火炮类型，也不得因名称较短就判定来源含糊。道具身份查 Data `types=["item"]` / `item:ID`，持有量查 Poi `poi_get_inventory.useitems`，不能按可装备的 equipment 查询。
+- 相似名称不代表同一实体或可互换。保留来源全名，用返回的类型与 ID/ref 对齐；不得把「新型兵装资材」自行扩写为航空/火炮类型，也不得因名称较短就判定来源含糊。道具身份查 Data `types=["item"]` / `item:ID`，持有量查 Poi `poi_get_inventory.useitems` 或 `kc3kai` 的 `consumables` 表，不能按可装备的 equipment 查询。
 - 回答涉及任何具体改造形态，必须本回合用 `kc_ship_remodel` 或 `kc_search` 核实，必要时 `kc_get`；链上不存在的形态不得列为目标。未查询时只能标注「未核实，可能不存在」，不得作可执行建议。`not_found` 转 Wiki 或说明库中缺失，不能用记忆补全。
 - 任务回复中每个任务都写成 `Wiki编号 — 完整任务名称（game_id）`；禁止只给 B51、F65 等编号。字段缺失时明确标注缺项，不自行补名或编号。
-- Poi `unknown` / `not_loaded` 不等于 0、没有或未完成；Data `not_found` / `partial` 是缺失信息，不等于系统故障或事实不存在。
+- Poi `unknown` / `not_loaded` 不等于 0、没有或未完成；`kc3kai` 空结果同样表示无记录，不等于 0 或没有；Data `not_found` / `partial` 是缺失信息，不等于系统故障或事实不存在。
 
 ## 最小路由
 
@@ -24,6 +24,7 @@ description: KanColle 玩家状态、静态事实与攻略路由；游戏请求�
 | 静态属性、改造 | Data `kc_search` 定位 → `kc_get` / `kc_ship_remodel`；信息齐全即停 |
 | 玩家库存 | 必要时 Data 解析 ID → Poi 定向查询；装备默认 `aggregate` |
 | 当前一至四舰队编成 / 配装 | Poi `poi_get_fleets`，默认含普通槽与增设槽；纯查看无需地图攻略 |
+| 历史记录：出击、掉落、战斗结果、远征、演习、资源变动、建造与开发 | `kc3kai` |
 | 任务说明 / 前置 | `kc_get` / `kc_quest_graph` |
 | 任务卡关、获取路径 | `quest-planner` |
 | 通用攻略 | kcwiki-researcher；无需 Poi |
@@ -33,6 +34,8 @@ description: KanColle 玩家状态、静态事实与攻略路由；游戏请求�
 | 当前活动 | `event-guide`；必须在线 |
 | 战斗机制 | `combat-knowledge` |
 | 最新新增内容 | `kc_data_status` → Data 查询 → Wiki 在线验证 |
+
+未连接 Poi 时，上表与各专项 Skill 中提及 Poi 的位置均改用 `kc3kai`；各 Poi 工具对应的表见 `kc3kai`。
 
 ## 当前舰队与配装
 

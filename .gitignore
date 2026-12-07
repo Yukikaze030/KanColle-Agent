@@ -15,4 +15,10 @@ packages/poi-plugin-mcp/data/
 .vscode/
 *.local.jsonc
 docs/guides/_incoming/*.html
+
+# Claude Code files written by npm run setup:claude
+.claude/skills/
+.claude/agents/
+.mcp.json
+.claude/settings.local.json
 packages/kancolle-data-mcp/data/local/

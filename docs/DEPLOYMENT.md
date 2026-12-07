@@ -5,7 +5,7 @@
 ```
 Windows
 ├── Poi + poi-plugin-kancolle-mcp → http://127.0.0.1:39271/mcp
-├── Node.js ≥ 20
+├── Node.js ≥ 22.16
 ├── OpenCode
 │   ├── Data MCP (stdio)
 │   ├── Poi MCP (HTTP + Token)

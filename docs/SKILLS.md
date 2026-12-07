@@ -11,6 +11,7 @@ Skills 存工作流，不存大规模数据。按需加载。
 | progression-planner | 225 | 练舰/发展 |
 | event-guide | 205 | 活动（必须在线） |
 | combat-knowledge | 180 | 战斗概念 |
+| kc3kai | — | KC3Kai 玩家数据与历史（Damecon） |
 
 ## 加载与 Token 控制
 
