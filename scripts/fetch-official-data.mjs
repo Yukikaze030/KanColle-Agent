@@ -4,16 +4,17 @@
  *
  * Sources:
  * - kcwiki/kancolle-data db/ship.json + db/equipment.json
- * - kcwiki-quest-data (npm)
+ * - pinned KC3Kai/kc3-translations + kcanotify-gamedata quests (scripts/quest-sources.json)
  * - pinned api_start2 + KC3Kai remodel rules (scripts/remodel-sources.json)
  * - overlay: fixtures for names / equip rules / expeditions / maps
  *
  * Usage: npx tsx scripts/fetch-official-data.mjs
  */
-import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, renameSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, existsSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { importQuestData } from "./quest-import.mjs";
 import { importRemodelData } from "./remodel-import.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -49,21 +50,6 @@ async function loadOfficialRaw() {
   }
   console.log("fetching official ship/equipment from GitHub…");
   return Promise.all([fetchJson(SOURCES.ship), fetchJson(SOURCES.equipment)]);
-}
-
-function loadQuests() {
-  const dir = join(ROOT, "node_modules", "kcwiki-quest-data", "data");
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((f) => f.endsWith(".json"))
-    .map((f) => {
-      try {
-        return JSON.parse(readFileSync(join(dir, f), "utf8"));
-      } catch {
-        return null;
-      }
-    })
-    .filter(Boolean);
 }
 
 function categoryOf(name = "") {
@@ -132,9 +118,9 @@ async function main() {
   mkdirSync(OUT_DIR, { recursive: true });
   const [rawShips, rawEquips] = await loadOfficialRaw();
   const fixture = JSON.parse(readFileSync(FIXTURE, "utf8"));
-  const quests = loadQuests();
+  const questData = await importQuestData({ root: ROOT, outputDir: OUT_DIR, refresh: process.argv.includes("--refresh") });
   console.log(
-    `official ships=${rawShips.length} equips=${rawEquips.length} quests=${quests.length}`,
+    `official ships=${rawShips.length} equips=${rawEquips.length} quests=${questData.quests.length}`,
   );
 
   // Match overlay by NAME — fixture IDs are not always official master IDs.
@@ -195,54 +181,26 @@ async function main() {
     };
   });
 
-  const mappedQuests = quests.map((q) => ({
-    game_id: q.game_id,
-    wiki_id: q.wiki_id,
-    name: q.name,
-    type: q.category != null ? String(q.category) : undefined,
-    label: q.wiki_id,
-    prerequisites: q.prerequisite ?? [],
-    unlocks: [],
-    requirements_summary: q.detail
-      ? String(q.detail).replace(/<br\s*\/?>/gi, " ")
-      : q.requirements ? JSON.stringify(q.requirements) : null,
-    requirements: q.requirements ?? null,
-    rewards: {
-      fuel: q.reward_fuel,
-      ammo: q.reward_ammo,
-      steel: q.reward_steel,
-      bauxite: q.reward_bauxite,
-      other: q.reward_other ?? [],
-    },
-    alias: q.wiki_id ? [q.wiki_id] : undefined,
-  }));
-
-  const unlocksMap = new Map();
-  for (const q of mappedQuests) {
-    for (const pre of q.prerequisites || []) {
-      if (!unlocksMap.has(pre)) unlocksMap.set(pre, []);
-      unlocksMap.get(pre).push(q.game_id);
-    }
-  }
-  for (const q of mappedQuests) {
-    q.unlocks = unlocksMap.get(q.game_id) ?? [];
-  }
+  // No prerequisites here, so no unlocks either: kc_update_quests's kcwiki list adds both at load time.
+  const mappedQuests = questData.quests;
 
   const dataset = {
     meta: {
       name: "kancolle-official-dataset",
-      version: "2.1.0-master-complete",
+      version: "2.2.0-quests",
       commit: remodel.sources.master.split("/")[5],
       era: "2",
       era_name: "二期",
       generated_at: new Date().toISOString(),
-      sources: { ...SOURCES, ...remodel.sources },
-      quest_source: "kcwiki-quest-data",
+      sources: { ...SOURCES, ...remodel.sources, ...questData.sources },
+      quest_source: "kc3-translations + kcanotify-gamedata",
+      // Neither quest source has prerequisites; the quest graph tools report them as missing.
+      quest_prerequisites: "none",
       notes: [
         "TARGET ERA: KanColle 二期 only (post-2023-05 server migration)",
         "Ships/equipment/equipment rules/expeditions/maps from pinned api_start2",
         "Equipment descriptions and aliases are overlaid from kcwiki/kancolle-data and local fixtures when IDs match",
-        "Quests from kcwiki-quest-data npm",
+        "Quests: numbers, names, conditions and Chinese names from pinned KC3Kai/kc3-translations; resource rewards from pinned antest1/kcanotify-gamedata (both MIT); no prerequisites",
         "Remodel transitions from pinned api_start2; costs supplemented by pinned KC3Kai community rules",
         "Cost coverage describes modeled fields, not independent in-game verification; upstream rules can lag game updates",
         "Legacy remodel_level is minimum incoming edge level; use transitions[].level for a specific conversion",

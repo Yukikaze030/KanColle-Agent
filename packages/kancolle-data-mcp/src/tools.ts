@@ -14,9 +14,10 @@ import {
   type RemodelTransition,
 } from "@kancolle-agent/shared";
 import { parseRef } from "@kancolle-agent/shared";
-import type { LoadedDataset } from "./data-loader.js";
+import { loadDataset, questOverlayPath, type LoadedDataset } from "./data-loader.js";
 import type { MemoryIndex } from "./index-memory.js";
-import { remodelChain, searchAll } from "./index-memory.js";
+import { buildIndex, remodelChain, searchAll } from "./index-memory.js";
+import { downloadKcwikiQuests } from "./quest-overlay.js";
 import { canShipEquip, whoCanEquip } from "./rules/equipment.js";
 import { calculateAirPowerSlot } from "./rules/air-power.js";
 import { loadMapGuide } from "./map-guide.js";
@@ -66,7 +67,8 @@ function resolveQuest(index: MemoryIndex, input: string): MasterQuest | null {
   if (/^\d+$/.test(input)) {
     return index.questsByGameId.get(Number(input)) ?? null;
   }
-  const byWiki = index.questsByWikiId.get(input.toLowerCase());
+  // the old data's zero-padded numbers (A01, Bd01) are A1, Bd1 now
+  const byWiki = index.questsByWikiId.get(input.toLowerCase()) ?? index.questsByWikiId.get(input.toLowerCase().replace(/(?<=[a-z])0+(?=\d)/g, ""));
   if (byWiki) return byWiki;
   const byName = index.questsByName.get(input.toLowerCase());
   if (byName && byName.length === 1) return byName[0];
@@ -129,14 +131,12 @@ export function kcGet(
       case "quest": {
         const quest = ctx.index.questsByGameId.get(Number(parsed.id));
         if (!quest) return dataNotFound();
-        const include = args.include ?? [];
         const data: Record<string, unknown> = { ...quest };
-        if (include.includes("graph") || include.includes("all")) {
-          data.prerequisites = quest.prerequisites ?? [];
-          data.unlocks = quest.unlocks ?? [];
-        }
         const missing: string[] = [];
         if (!quest.requirements_summary) missing.push("requirements_summary");
+        if (!quest.rewards) missing.push("rewards");
+        const prerequisites = prerequisitesMissing(ctx, quest);
+        if (prerequisites) missing.push(prerequisites);
         if (missing.length && quest.name) {
           return dataPartial(data, missing);
         }
@@ -228,23 +228,59 @@ export function kcQuery(
     if (typeof filters.name === "string") items = items.filter(i => i.name === filters.name);
     const { offset, limit } = decodeCursor(args.cursor);
     const effectiveLimit = Math.min(100, Math.max(1, args.limit ?? limit));
-    const page = items.slice(offset, offset + effectiveLimit).map((it) =>
-      pickFields(it, args.fields),
-    );
+    const rows = items.slice(offset, offset + effectiveLimit);
+    const page = rows.map((it) => pickFields(it, args.fields));
     const next = offset + page.length < items.length
       ? Buffer.from(JSON.stringify({ offset: offset + page.length, limit: effectiveLimit })).toString("base64url")
       : null;
 
+    if (args.entity === "quest") {
+      const missing = [...new Set(rows.map((q) => prerequisitesMissing(ctx, q as unknown as MasterQuest)).filter((m): m is string => Boolean(m)))];
+      if (missing.length) return { ...dataPartial(page, missing), cursor: next };
+    }
     return dataOk(page, { cursor: next });
   } catch (e) {
     return dataError("query_failed", String(e));
   }
 }
 
+/** Quest data without prerequisites gives an edgeless graph; say what's missing instead of claiming none. */
+/**
+ * Why a quest's prerequisites aren't fully known, or null when they are. A quest without a
+ * prerequisites field has unknown prerequisites, not none: kcwiki's list isn't downloaded
+ * (quest_prerequisites) or doesn't include that quest (prerequisites_unlisted).
+ */
+function prerequisitesMissing(ctx: ToolContext, q: MasterQuest): string | null {
+  if (!ctx.ds.capabilities.includes("quest_prerequisites")) return "quest_prerequisites";
+  if (!Array.isArray(q.prerequisites)) return "prerequisites_unlisted";
+  // a prerequisite number that matches no quest leaves the chain above that quest unknown
+  if (q.unresolved_prerequisites?.length) return "unresolved_prerequisites";
+  return null;
+}
+
+function withPrerequisites<T>(ctx: ToolContext, data: T, walked: Iterable<number>): DataResult<T> {
+  if (!ctx.ds.capabilities.includes("quest_prerequisites")) return dataPartial(data, ["quest_prerequisites"]);
+  const missing = new Set<string>();
+  for (const id of walked) {
+    const q = ctx.index.questsByGameId.get(id);
+    const why = q && prerequisitesMissing(ctx, q);
+    if (why) missing.add(why);
+  }
+  return missing.size ? dataPartial(data, [...missing]) : dataOk(data);
+}
+
+const questNode = (q: MasterQuest) => ({
+  id: q.game_id,
+  name: q.name,
+  ...(q.wiki_id ? { wiki_id: q.wiki_id } : {}),
+  ...(Array.isArray(q.prerequisites) ? {} : { prerequisites_unknown: true }),
+  ...(q.unresolved_prerequisites?.length ? { unresolved_prerequisites: q.unresolved_prerequisites } : {}),
+});
+
 export function kcQuestGraph(
   ctx: ToolContext,
   args: { quest: string; direction?: "up" | "down" | "both"; depth?: number },
-): DataResult<{ nodes: Array<{ id: number; name: string; wiki_id?: string }>; edges: Array<{ from: number; to: number; relation: string }> }> {
+): DataResult<{ nodes: Array<{ id: number; name: string; wiki_id?: string; prerequisites_unknown?: boolean; unresolved_prerequisites?: string[] }>; edges: Array<{ from: number; to: number; relation: string }> }> {
   const quest = resolveQuest(ctx.index, args.quest);
   if (!quest) {
     // try search
@@ -257,15 +293,12 @@ export function kcQuestGraph(
 
   const direction = args.direction ?? "both";
   const depth = Math.min(5, Math.max(1, args.depth ?? 3));
-  const nodes = new Map<number, { id: number; name: string; wiki_id?: string }>();
+  const nodes = new Map<number, ReturnType<typeof questNode>>();
   const edges: Array<{ from: number; to: number; relation: string }> = [];
+  const walkedUp = new Set<number>();
 
   const addNode = (q: MasterQuest) => {
-    nodes.set(q.game_id, {
-      id: q.game_id,
-      name: q.name,
-      ...(q.wiki_id ? { wiki_id: q.wiki_id } : {}),
-    });
+    nodes.set(q.game_id, questNode(q));
   };
 
   addNode(quest);
@@ -295,13 +328,13 @@ export function kcQuestGraph(
   };
 
   if (direction === "up" || direction === "both") {
-    walkUp(quest.game_id, depth, new Set());
+    walkUp(quest.game_id, depth, walkedUp);
   }
   if (direction === "down" || direction === "both") {
     walkDown(quest.game_id, depth, new Set());
   }
 
-  return dataOk({ nodes: [...nodes.values()], edges });
+  return withPrerequisites(ctx, { nodes: [...nodes.values()], edges }, walkedUp);
 }
 
 export interface QuestProgressResult {
@@ -310,6 +343,8 @@ export interface QuestProgressResult {
     id: number;
     name: string;
     wiki_id?: string;
+    prerequisites_unknown?: boolean;
+    unresolved_prerequisites?: string[];
     status: "available" | "active" | "claimable" | "observed_completed" | "inferred_completed" | "unknown";
     evidence: "poi_current" | "poi_observed" | "ancestor_inference" | "none";
   }>;
@@ -376,32 +411,26 @@ export function kcQuestProgress(
       const state = explicit.get(q.game_id);
       if (state) {
         return {
-          id: q.game_id,
-          name: q.name,
-          ...(q.wiki_id ? { wiki_id: q.wiki_id } : {}),
+          ...questNode(q),
           status: state,
           evidence: state === "observed_completed" ? "poi_observed" : "poi_current",
         } as QuestProgressResult["nodes"][number];
       }
       if (inferredCompleted.has(q.game_id)) {
         return {
-          id: q.game_id,
-          name: q.name,
-          ...(q.wiki_id ? { wiki_id: q.wiki_id } : {}),
+          ...questNode(q),
           status: "inferred_completed",
           evidence: "ancestor_inference",
         } as QuestProgressResult["nodes"][number];
       }
       return {
-        id: q.game_id,
-        name: q.name,
-        ...(q.wiki_id ? { wiki_id: q.wiki_id } : {}),
+        ...questNode(q),
         status: "unknown",
         evidence: "none",
       } as QuestProgressResult["nodes"][number];
     });
 
-  return dataOk({
+  return withPrerequisites(ctx, {
     target: {
       id: quest.game_id,
       name: quest.name,
@@ -412,7 +441,7 @@ export function kcQuestProgress(
     unresolved_ids: nodes.filter((node) => node.status === "unknown").map((node) => node.id),
     inference_note:
       "Ancestors of quests currently visible in Poi are inferred completed, matching poi-plugin-quest-2. Missing quests remain unknown; inference is not persisted game history.",
-  });
+  }, chainIds);
 }
 
 export interface RemodelResult {
@@ -723,6 +752,23 @@ export function kcImprovement(
   });
 }
 
+/** Downloads kcwiki's quest list and reloads the dataset in place, so it takes effect without a restart. */
+export async function kcUpdateQuests(ctx: ToolContext, fetchImpl: typeof fetch = fetch): Promise<DataResult<NonNullable<LoadedDataset["quest_overlay"]>>> {
+  const path = questOverlayPath();
+  if (!path) return dataError("unsupported", "kcwiki's quest list requires the official dataset, which hasn't been built");
+  try {
+    await downloadKcwikiQuests(path, fetchImpl);
+  } catch (e) {
+    return dataError("download_failed", `${(e as Error).message}; quest data unchanged`);
+  }
+  const ds = loadDataset();
+  ctx.ds = ds;
+  ctx.index = buildIndex(ds);
+  return ds.quest_overlay
+    ? dataOk(ds.quest_overlay)
+    : dataError("unsupported", `downloaded to ${path}, but the loaded dataset (${ds.source}) doesn't use it`);
+}
+
 export function kcDataStatus(ctx: ToolContext): DataResult<{
   name: string;
   version: string;
@@ -735,6 +781,7 @@ export function kcDataStatus(ctx: ToolContext): DataResult<{
   provenance?: Record<string, string>;
   warnings?: string[];
   improvement?: { source: string; fetched_at: string; records: number; timezone: string } | null;
+  quest_overlay?: LoadedDataset["quest_overlay"];
 }> {
   const { ds } = ctx;
   return dataOk({
@@ -748,6 +795,7 @@ export function kcDataStatus(ctx: ToolContext): DataResult<{
     era: ds.era,
     provenance: ds.provenance,
     warnings: ds.warnings,
+    quest_overlay: ds.quest_overlay ?? null,
     improvement: ctx.improvements ? {
       source: ctx.improvements.meta.source,
       fetched_at: ctx.improvements.meta.fetched_at,

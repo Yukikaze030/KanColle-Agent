@@ -68,10 +68,17 @@ export function buildIndex(ds: LoadedDataset): MemoryIndex {
     for (const a of e.alias ?? []) pushName(equipmentByName, a, e);
   }
 
+  // A number two quests share can't name either; lookups fall back to search, which lists both.
+  const sharedNumbers = new Set<string>();
   for (const q of ds.quests) {
     questsByGameId.set(q.game_id, q);
-    if (q.wiki_id) questsByWikiId.set(normalize(q.wiki_id), q);
+    if (q.wiki_id) {
+      const key = normalize(q.wiki_id);
+      if (questsByWikiId.has(key)) sharedNumbers.add(key);
+      questsByWikiId.set(key, q);
+    }
     pushName(questsByName, q.name, q);
+    if (q.name_zh) pushName(questsByName, q.name_zh, q);
     for (const a of q.alias ?? []) pushName(questsByName, a, q);
 
     for (const pre of q.prerequisites ?? []) {
@@ -83,6 +90,8 @@ export function buildIndex(ds: LoadedDataset): MemoryIndex {
       questPredecessors.set(q.game_id, pred);
     }
   }
+
+  for (const key of sharedNumbers) questsByWikiId.delete(key);
 
   for (const x of ds.expeditions) {
     expeditionsById.set(x.id, x);
@@ -162,10 +171,13 @@ export function searchAll(index: MemoryIndex, query: string, limit = 5, types?: 
   }
 
   for (const quest of index.questsByGameId.values()) {
-    const names = [quest.name, quest.wiki_id ?? "", ...(quest.alias ?? [])];
+    const names = [quest.name, quest.name_zh ?? "", quest.wiki_id ?? "", ...(quest.alias ?? [])];
     const score = Math.max(
       scoreMatch(q, names),
       q.toLowerCase() === `quest:${quest.game_id}` ? 100 : 0,
+      /^\d+$/.test(q) && quest.game_id === Number(q) ? 95 : 0,
+      // the old data's zero-padded numbers (A01, Bd01) are A1, Bd1 now
+      quest.wiki_id && normalize(q.replace(/(?<=[A-Za-z])0+(?=\d)/g, "")) === normalize(quest.wiki_id) ? 95 : 0,
     );
     if (score >= 40) {
       hits.push({

@@ -1,0 +1,8 @@
+{
+  "kc3-quests-jp": "https://raw.githubusercontent.com/KC3Kai/kc3-translations/cab23436799eac8591fdd506a57c8068d10c9391/data/jp/quests.json",
+  "kc3-quests-scn": "https://raw.githubusercontent.com/KC3Kai/kc3-translations/cab23436799eac8591fdd506a57c8068d10c9391/data/scn/quests.json",
+  "kcanotify-quests-jp": "https://raw.githubusercontent.com/antest1/kcanotify-gamedata/72191654b16d69f2e96f297ab497cfeff52cbe88/files/quests-jp.json",
+  "kc3-quests-jp_sha256": "bf57a4fd32ff145429606cfd006063acd96c7d9c3481c236eb2d332a08b97d2b",
+  "kc3-quests-scn_sha256": "7516290a83bccb7face6eba3145c0bc35c224af777a87f1620cec1ca68c6ccda",
+  "kcanotify-quests-jp_sha256": "5b26607f3c9c05aa90a418c774e726616d80ffdc1cb1cfe466d1f8bf434dbdfb"
+}
