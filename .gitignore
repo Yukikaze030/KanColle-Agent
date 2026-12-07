@@ -21,3 +21,4 @@ docs/guides/_incoming/*.html
 .claude/agents/
 .mcp.json
 .claude/settings.local.json
+packages/kancolle-data-mcp/data/local/

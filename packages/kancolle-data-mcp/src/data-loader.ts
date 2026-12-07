@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
+import { applyKcwikiQuests, type KcwikiQuestFile, type QuestOverlayStatus } from "./quest-overlay.js";
 import type {
   DatasetStatus,
   MasterEquipment,
@@ -52,6 +53,8 @@ export interface RawDataset {
     generated_at?: string;
     sources?: Record<string, string>;
     quest_source?: string;
+    /** "none" when the quest data carries no prerequisites */
+    quest_prerequisites?: string;
     notes?: string[];
   };
 }
@@ -155,6 +158,8 @@ function fromRaw(
       "get",
       "query",
       "quest_graph",
+      // without prerequisites the quest graph is only nodes; the graph tools say so
+      ...(raw.meta?.quest_prerequisites === "none" ? [] : ["quest_prerequisites"]),
       "ship_remodel",
       "equipment_rules",
       "air_power",
@@ -182,6 +187,27 @@ function fromRaw(
  * 2. official dataset (data/official/dataset.json) unless KANCOLLE_DATA_SOURCE=fixture
  * 3. local fixtures
  */
+/** Where kc_update_quests saves kcwiki's quest list, and where the official dataset looks for it. */
+export function questOverlayPath(): string | null {
+  const official = officialDatasetPath();
+  return process.env.KANCOLLE_QUEST_OVERLAY_PATH ?? (official ? join(dirname(official), "..", "local", "kcwiki-quests.json") : null);
+}
+
+/** kcwiki's quest list from kc_update_quests, if downloaded; a file that can't be read is reported, not fatal. */
+function layerKcwikiQuests(raw: RawDataset): QuestOverlayStatus | null {
+  const path = questOverlayPath();
+  if (!path || !existsSync(path)) return null;
+  try {
+    const { quests, status } = applyKcwikiQuests(raw.quests, JSON.parse(readFileSync(path, "utf8")) as KcwikiQuestFile);
+    raw.quests = quests;
+    raw.meta = { ...raw.meta, quest_prerequisites: "kcwiki" };
+    return { source: path, ...status };
+  } catch (error) {
+    raw.meta = { ...raw.meta, notes: [...(raw.meta?.notes ?? []), `kcwiki quest list not used: ${(error as Error).message}`] };
+    return null;
+  }
+}
+
 export function loadDataset(explicitPath = process.env.KANCOLLE_DATA_PATH): LoadedDataset {
   if (explicitPath) {
     if (!existsSync(explicitPath)) {
@@ -203,13 +229,17 @@ export function loadDataset(explicitPath = process.env.KANCOLLE_DATA_PATH): Load
     const official = officialDatasetPath();
     if (official && existsSync(official)) {
       const raw = JSON.parse(readFileSync(official, "utf8")) as RawDataset;
-      return fromRaw(
-        raw,
-        official,
-        raw.meta?.name ?? "kancolle-official-dataset",
-        raw.meta?.version ?? "1.0.0-official",
-        raw.meta?.commit,
-      );
+      const overlay = layerKcwikiQuests(raw);
+      return {
+        ...fromRaw(
+          raw,
+          official,
+          raw.meta?.name ?? "kancolle-official-dataset",
+          raw.meta?.version ?? "1.0.0-official",
+          raw.meta?.commit,
+        ),
+        quest_overlay: overlay,
+      };
     }
   }
 

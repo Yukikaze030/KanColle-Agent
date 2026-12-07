@@ -1,0 +1,51 @@
+# Daily: move the quest source pins to the sources' latest commits, rebuild the dataset, and commit
+# it to the default branch when build, typecheck and tests pass. A failing run commits nothing.
+name: Update quest data
+
+on:
+  schedule:
+    - cron: "17 21 * * *" # 06:17 JST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-quest-data
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Update source pins
+        id: pins
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/update-quest-sources.mjs > "$RUNNER_TEMP/moved.txt"
+          cat "$RUNNER_TEMP/moved.txt"
+          git diff --quiet scripts/quest-sources.json || echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Rebuild and verify
+        if: steps.pins.outputs.changed == 'true'
+        run: |
+          npm run fetch:data
+          npm run build
+          npm run typecheck
+          npm test
+
+      - name: Commit and push
+        if: steps.pins.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add scripts/quest-sources.json packages/kancolle-data-mcp/data/official
+          git commit -m "更新任务数据" -m "$(cat "$RUNNER_TEMP/moved.txt")"
+          git push

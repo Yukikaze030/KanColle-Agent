@@ -16,7 +16,7 @@ it("exposes item schema and remodel scope over the MCP protocol", async () => {
     await server.connect(serverTransport);
     await client.connect(clientTransport);
     const tools = await client.listTools();
-    expect(tools.tools).toHaveLength(11);
+    expect(tools.tools).toHaveLength(12);
     expect(tools.tools.some(tool => tool.name === "kc_map_guide")).toBe(true);
     expect(tools.tools.some(tool => tool.name === "kc_quest_progress")).toBe(true);
     expect(tools.tools.some(tool => tool.name === "kc_improvement")).toBe(true);

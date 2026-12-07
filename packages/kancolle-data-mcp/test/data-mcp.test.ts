@@ -88,6 +88,13 @@ describe("kc_query", () => {
   });
 });
 
+describe("kc_search quests", () => {
+  it("finds a quest by its game id, as it finds ships and items", () => {
+    const r = kcSearch(ctx, { query: "424", types: ["quest"] });
+    expect(r.data?.[0]).toMatchObject({ ref: "quest:424", type: "quest", score: 95 });
+  });
+});
+
 describe("kc_quest_graph", () => {
   it("builds B128 prerequisite graph", () => {
     const r = kcQuestGraph(ctx, { quest: "B128", direction: "up", depth: 5 });

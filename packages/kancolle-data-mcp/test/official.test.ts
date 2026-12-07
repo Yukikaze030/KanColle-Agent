@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { loadDataset } from "../src/data-loader.js";
 import { buildIndex } from "../src/index-memory.js";
-import { kcSearch, kcGet, kcDataStatus, kcEquipmentRules, kcAirPower } from "../src/tools.js";
+import { kcSearch, kcGet, kcQuery, kcDataStatus, kcEquipmentRules, kcAirPower, kcQuestGraph, kcQuestProgress } from "../src/tools.js";
 
 const officialPath = join(
   process.cwd(),
@@ -20,12 +20,15 @@ describe("official dataset", () => {
       return;
     }
     process.env.KANCOLLE_DATA_SOURCE = "official";
+    // without a kcwiki quest list kc_update_quests may have downloaded
+    process.env.KANCOLLE_QUEST_OVERLAY_PATH = join(process.cwd(), "no-such-kcwiki-quests.json");
     const ds = loadDataset();
+    delete process.env.KANCOLLE_QUEST_OVERLAY_PATH;
     expect(ds.name).toContain("official");
     expect(ds.era).toBe("2");
     expect(ds.counts.ships).toBeGreaterThan(500);
     expect(ds.counts.equipment).toBe(741);
-    expect(ds.counts.quests).toBeGreaterThan(300);
+    expect(ds.counts.quests).toBeGreaterThan(700);
     expect(ds.counts.expeditions).toBe(65);
     expect(ds.counts.maps).toBe(42);
 
@@ -62,10 +65,36 @@ describe("official dataset", () => {
     });
     expect(duplicateEquipment.status).toBe("ambiguous");
 
-    const firstQuest = kcGet(ctx, { ref: "quest:101" });
-    expect(firstQuest.status).toBe("ok");
-    expect((firstQuest.data as { requirements: object }).requirements).toBeTruthy();
-    expect((firstQuest.data as { rewards: { other: unknown[] } }).rewards.other.length).toBeGreaterThan(0);
+    // without kcwiki's list, prerequisites are unknown rather than empty
+    const firstQuest = kcGet(ctx, { ref: "quest:101", include: ["graph"] });
+    expect(firstQuest).toMatchObject({ status: "partial", missing: ["quest_prerequisites"] });
+    expect(firstQuest.data).not.toHaveProperty("prerequisites");
+    expect(kcQuery(ctx, { entity: "quest", limit: 1 })).toMatchObject({ status: "partial", missing: ["quest_prerequisites"] });
+    const noRewards = ds.quests.find((q) => !q.rewards)!;
+    expect(kcGet(ctx, { ref: `quest:${noRewards.game_id}` }).missing).toContain("rewards");
+    // the old data's zero-padded numbers
+    expect(kcSearch(ctx, { query: "A01", types: ["quest"] }).data?.[0]?.ref).toBe("quest:101");
+    expect(kcQuestGraph(ctx, { quest: "Bd01" }).data?.nodes[0]?.id).toBe(201);
+    expect(firstQuest.data).toMatchObject({
+      wiki_id: "A1",
+      name: "はじめての「編成」！",
+      type: "1",
+      rewards: { fuel: 20, ammo: 20 },
+    });
+    expect((firstQuest.data as { name_zh?: string }).name_zh).toBeTruthy();
+    expect((firstQuest.data as { requirements_summary?: string }).requirements_summary).toBeTruthy();
+
+    // current quest numbers, and quests added after 2022
+    for (const [number, id] of [["Bd1", 201], ["Cd1", 303], ["Dd1", 402], ["B176", 967]] as const) {
+      expect(kcSearch(ctx, { query: number, types: ["quest"] }).data?.[0]?.ref, number).toBe(`quest:${id}`);
+    }
+    expect((kcGet(ctx, { ref: "quest:303" }).data as { rewards: { instant_construction: number } }).rewards.instant_construction).toBe(1);
+
+    // no prerequisites in this data: the graph tools say so rather than show quests with none
+    const graph = kcQuestGraph(ctx, { quest: "B176", direction: "up" });
+    expect(graph.status).toBe("partial");
+    expect(graph.missing).toEqual(["quest_prerequisites"]);
+    expect(kcQuestProgress(ctx, { quest: "B176" }).status).toBe("partial");
 
     const mapSearch = kcSearch(ctx, { query: "5-3", types: ["map"] });
     expect(mapSearch.status).toBe("ok");
